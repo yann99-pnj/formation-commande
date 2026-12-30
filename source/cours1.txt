@@ -1,0 +1,356 @@
+@part Comprendre | Pourquoi on boucle un système, et comment le mettre en équations.
+# boucle | Pourquoi commander | Pourquoi faut-il une boucle ?
+lead: Tu règles la tension d'un moteur pour qu'il tourne à 100 rad/s. Tu poses la main dessus : il ralentit, et ton réglage devient faux. Toute l'automatique part de là.
+but: Distinguer boucle ouverte et boucle fermée, nommer chaque signal d'une boucle.
+prep: Rien. Une multiplication et une division suffisent.
+## Commander sans regarder
+Un système, c'est une boîte avec une entrée que tu choisis et une sortie qui t'intéresse. Pour notre moteur, l'entrée est la tension $u$ (en volts), la sortie la vitesse $\omega$ (en rad/s).
+En **boucle ouverte**, tu calcules la tension une fois pour toutes. Le moteur du cours donne 20 rad/s par volt : pour 100 rad/s, tu appliques 5 V. C'est simple, et cela marche tant que rien ne change. Mais trois choses changent toujours :
+- **les perturbations** : une charge, une pente, un frottement ;
+- **le modèle** : ton « 20 rad/s par volt » est une mesure, donc une approximation ;
+- **le système lui-même** : il chauffe, il s'use, la batterie se vide.
+En boucle ouverte, aucune de ces erreurs n'est vue, donc aucune n'est corrigée.
+## Regarder, comparer, corriger
+En **boucle fermée**, on mesure la sortie, on la compare à ce qu'on veut, et on agit selon l'écart.
+@flow Consigne r::ce que tu veux | Écart e = r − y::ce qui manque | Correcteur::décide de la commande u | Système::réagit, sortie y | Capteur::renvoie y à la comparaison
+La loi la plus simple est **proportionnelle** : plus l'écart est grand, plus on pousse.
+= u = K_p\,(r - \omega)
+@sim boucle
+Augmente le couple de charge : la courbe en boucle ouverte s'effondre, l'autre résiste. Augmente ensuite $K_p$ : l'erreur diminue, mais ne disparaît jamais. Voyons pourquoi.
+## Le calcul qui explique tout
+En régime établi, le moteur obéit à $\omega = 20\,u$. On remplace $u$ par la loi de commande :
+= \omega = 20 K_p (r - \omega) \;\Rightarrow\; \omega = \frac{20K_p}{1+20K_p}\, r
+Avec $K_p = 0{,}2$ : $20K_p = 4$, donc $\omega = 4/5$ de la consigne, soit 80 rad/s pour 100 demandés. C'est logique : si l'écart était nul, la commande $u = K_p e$ serait nulle aussi, et le moteur s'arrêterait. **Un correcteur proportionnel a besoin d'une erreur pour travailler.** Il faudra une autre idée, l'action intégrale, pour l'annuler (leçon PID).
+## Ce que la boucle coûte
+Une boucle fermée n'est pas gratuite. Le capteur ajoute du bruit, et surtout la boucle peut devenir **instable** : si la correction arrive trop tard et trop fort, elle pousse dans le mauvais sens et l'écart grandit. Un bon réglage est donc un compromis entre quatre qualités :
+@table Qualité | Question | Leçon
+Stabilité | La sortie se calme-t-elle ? | Stabilité
+Précision | Atteint-elle la consigne ? | Précision
+Rapidité | En combien de temps ? | Ordre 1, ordre 2
+Robustesse | Et si mon modèle est faux ? | Marges
+@end
+? Un four domestique coupe la résistance au-dessus de 180 °C et la rallume en dessous. Boucle ouverte ou fermée ? | Fermée : il mesure la température et agit selon l'écart. C'est une commande tout ou rien, qui oscille autour de la consigne. Un grille-pain à minuterie, lui, est en boucle ouverte.
+? Avec $K_p = 0{,}45$, quelle vitesse obtient-on pour 100 rad/s demandés ? | $20K_p = 9$, donc $\omega = 9/10 \times 100 = 90$ rad/s.
+# modele | Modéliser | Mettre un moteur en équations
+lead: Un modèle est une phrase de physique écrite avec des symboles. On va écrire celui du moteur à courant continu, et le garder pour toute la formation.
+but: Passer d'un objet réel à une équation différentielle, puis la simuler.
+prep: Savoir qu'une dérivée est une vitesse de variation.
+## La méthode en quatre questions
+- **Qu'est-ce qui entre, qu'est-ce qui sort ?** La tension $u$ entre, la vitesse $\omega$ sort.
+- **Où l'énergie est-elle stockée ?** Dans l'inertie du rotor (et un peu dans la bobine). Chaque stockage donne une dérivée.
+- **Quelles lois relient les grandeurs ?** La loi des mailles côté électrique, la loi de Newton côté mécanique.
+- **Que peut-on négliger ?** Ce qui est cent fois plus rapide ou cent fois plus petit que le reste.
+## Côté électrique
+La tension fournie se partage entre la résistance, la bobine, et la **force contre-électromotrice** : un moteur qui tourne est aussi un générateur, qui s'oppose à celui qui l'alimente.
+= u = R\,i + L\frac{di}{dt} + K_m\,\omega
+## Côté mécanique
+Le courant crée un couple $K_m i$. Ce couple accélère l'inertie $J$ et combat le couple de charge $C_r$ :
+= J\frac{d\omega}{dt} = K_m\, i - C_r
+C'est $F = ma$ version rotation : le couple remplace la force, l'inertie la masse, l'accélération angulaire l'accélération.
+@table Grandeur | Symbole | Notre moteur
+Résistance | $R$ | 2 Ω
+Inductance | $L$ | 1 mH
+Constante de couple et de fem | $K_m$ | 0,05 N·m/A
+Inertie totale | $J$ | $2{,}5\times10^{-4}$ kg·m²
+@end
+## Simplifier, et le justifier
+La bobine réagit en $L/R = 0{,}5$ ms. La mécanique, on va le voir, en 200 ms : 400 fois plus lentement. On néglige donc $L$. Il reste $i = (u - K_m\omega)/R$, qu'on injecte dans l'équation mécanique, sans charge :
+= J\frac{d\omega}{dt} = \frac{K_m}{R}(u - K_m\omega) \;\Rightarrow\; \underbrace{\frac{RJ}{K_m^2}}_{\tau}\frac{d\omega}{dt} + \omega = \underbrace{\frac{1}{K_m}}_{K} u
+Numériquement : $\tau = 2 \times 2{,}5\cdot10^{-4} / 0{,}0025 = 0{,}2$ s et $K = 1/0{,}05 = 20$ rad/s par volt.
+> **Lis l'équation comme une phrase.** « Plus la vitesse est loin de sa valeur finale $Ku$, plus elle change vite. » C'est pour cela que la courbe part fort, puis s'aplatit.
+## Simuler sans boîte noire
+L'ordinateur ne résout pas l'équation : il avance par petits pas. Si je connais la vitesse et sa dérivée maintenant, je connais presque la vitesse dans une milliseconde. C'est la **méthode d'Euler**.
+@code 01_premier_modele.py
+- `i = (U - K * w) / R` : la loi des mailles, bobine négligée.
+- `dw = K * i / J` : la loi de Newton donne l'accélération.
+- `w = w + dw * dt` : nouvelle vitesse = ancienne + accélération × durée du pas.
+La vitesse vise 240 rad/s, c'est-à-dire $20 \times 12$ V. À $t = 0{,}2$ s $= \tau$, elle a parcouru 63 % du chemin : 151,9 rad/s. Retiens ce 63 %, il revient partout.
+> **Choix du pas.** Prends `dt` au moins 20 fois plus petit que la plus petite constante de temps. Mets `dt = 0.5` dans ce programme : la simulation diverge alors que le moteur, lui, est parfaitement stable.
+## Et les systèmes non linéaires ?
+Un pendule contient $\sin\theta$, qui n'est pas proportionnel à $\theta$. On **linéarise** : autour d'un point de fonctionnement, on remplace la courbe par sa tangente. Pour de petits angles, $\sin\theta \approx \theta$ (à 20°, l'erreur est de 2 %). Presque toute cette formation s'applique à des systèmes linéarisés, et le projet 2 montre jusqu'où cela tient.
+? On double l'inertie $J$. Que deviennent la vitesse finale et la constante de temps ? | La vitesse finale ne change pas : $K = 1/K_m$ ne contient pas $J$. La constante de temps double, à 0,4 s. Une charge lourde met plus de temps, mais arrive à la même vitesse.
+? Pourquoi un moteur bloqué chauffe-t-il autant ? | À l'arrêt, $\omega = 0$, donc pas de force contre-électromotrice : $i = u/R = 6$ A sous 12 V, soit $Ri^2 = 72$ W dissipés en chaleur.
+# laplace | Laplace | La transformée de Laplace, un traducteur
+lead: Les équations différentielles sont pénibles à combiner. Laplace les traduit dans une langue où dériver devient multiplier. On calcule là-bas, puis on revient.
+but: Traduire une équation, résoudre une réponse, revenir au temps.
+prep: L'équation du moteur, et savoir réduire au même dénominateur.
+## L'idée
+On associe à chaque signal $f(t)$ une fonction $F(s)$ d'une nouvelle variable $s$ :
+= F(s) = \int_0^{\infty} f(t)\,e^{-st}\,dt
+Tu n'auras presque jamais à calculer cette intégrale. Ce qui compte, ce sont ses règles.
+@table Dans le temps | Avec Laplace | À retenir
+$a f + b g$ | $aF + bG$ | Linéaire
+$\dfrac{df}{dt}$ | $sF(s) - f(0)$ | **Dériver, c'est multiplier par $s$**
+$\int f$ | $F(s)/s$ | Intégrer, c'est diviser par $s$
+$f(t-T)$ | $e^{-Ts}F(s)$ | Un retard
+$\lim_{t\to\infty} f(t)$ | $\lim_{s\to0} sF(s)$ | Valeur finale, **si le système est stable**
+@end
+@table Signal | Transformée
+Impulsion $\delta(t)$ | $1$
+Échelon unité | $1/s$
+Rampe $t$ | $1/s^2$
+$e^{-at}$ | $1/(s+a)$
+$t\,e^{-at}$ | $1/(s+a)^2$
+$\sin\omega t$ | $\omega/(s^2+\omega^2)$
+$e^{-at}\sin\omega t$ | $\omega/\left((s+a)^2+\omega^2\right)$
+@end
+## Que représente s ?
+$s = \sigma + j\omega$ est un nombre complexe qui décrit un comportement : la partie réelle $\sigma$ dit si le signal s'éteint ($\sigma \lt 0$) ou explose ($\sigma \gt 0$), la partie imaginaire $\omega$ à quelle vitesse il oscille. Tout signal courant est une somme de ces comportements.
+## Exemple complet : le moteur démarre
+**1. Traduire.** Conditions initiales nulles : $\tau s\,\Omega + \Omega = K U$, donc
+= \Omega(s) = \frac{K}{1+\tau s}\,U(s)
+**2. Choisir l'entrée.** Un échelon de $U_0$ volts : $U(s) = U_0/s$.
+**3. Décomposer en éléments simples.** On cherche $A$ et $B$ tels que
+= \frac{KU_0}{s(1+\tau s)} = \frac{A}{s} + \frac{B}{s + 1/\tau}
+Pour $A$ : multiplie par $s$, puis pose $s=0$. On trouve $A = KU_0$. Pour $B$ : multiplie par $(s+1/\tau)$, puis pose $s=-1/\tau$. On trouve $B = -KU_0$.
+**4. Revenir au temps** avec la table :
+= \omega(t) = KU_0\left(1 - e^{-t/\tau}\right)
+Avec 12 V, à $t = 0{,}2$ s : $240 \times (1 - e^{-1}) = 151{,}7$ rad/s. La simulation donnait 151,9 : la petite différence vient du pas d'Euler.
+> **Piège du théorème de la valeur finale.** Appliqué à $1/(s(s-1))$, il donne $-1$. Or ce signal explose. Vérifie toujours la stabilité avant de l'utiliser.
+? Trouve $f(t)$ si $F(s) = \dfrac{6}{(s+1)(s+4)}$. | $F = \dfrac{A}{s+1} + \dfrac{B}{s+4}$ avec $A = 6/3 = 2$ et $B = 6/(-3) = -2$. Donc $f(t) = 2e^{-t} - 2e^{-4t}$. Contrôle : $f(0) = 0$.
+? Résous $\dot y + 3y = 0$ avec $y(0) = 5$. | $sY - 5 + 3Y = 0$, donc $Y = 5/(s+3)$ et $y(t) = 5e^{-3t}$.
+# transfert | Schémas-blocs | Fonctions de transfert et schémas-blocs
+lead: Une fonction de transfert résume un système en une fraction. Un schéma-bloc les assemble comme des tuyaux. Une seule formule permet de refermer la boucle.
+but: Réduire n'importe quel schéma à une seule fraction.
+prep: La leçon Laplace.
+## La fraction qui résume tout
+La **fonction de transfert** est le rapport sortie sur entrée, à conditions initiales nulles : $G(s) = Y(s)/U(s)$. Elle ne dépend que du système, pas de l'entrée. Pour la vitesse du moteur :
+= G_\omega(s) = \frac{20}{1+0{,}2s}
+La position est l'intégrale de la vitesse, donc on divise par $s$ :
+= G_\theta(s) = \frac{20}{s(1+0{,}2s)} = \frac{100}{s(s+5)}
+- Les **zéros** annulent le numérateur.
+- Les **pôles** annulent le dénominateur. Ici : $0$ et $-5$. Ce sont eux qui dictent le comportement.
+- L'**ordre** est le degré du dénominateur, soit le nombre de stockages d'énergie ou d'information.
+- Le **gain statique** $G(0)$ dit combien de sortie on obtient, à la fin, par unité d'entrée.
+## Trois règles d'assemblage
+@table Montage | Résultat
+En série : $G_1$ puis $G_2$ | $G_1 G_2$
+En parallèle : sorties additionnées | $G_1 + G_2$
+En boucle : direct $G$, retour $H$ (négatif) | $\dfrac{G}{1+GH}$
+@end
+D'où vient la dernière ? L'écart vaut $E = R - HY$ et la sortie $Y = GE$. On remplace : $Y = GR - GHY$, donc $Y(1+GH) = GR$. C'est tout. Si tu ne devais retenir qu'une démonstration, ce serait celle-là.
+> **Vocabulaire.** $L = GH$ s'appelle la **boucle ouverte** : ce que subit un signal qui fait un tour complet. L'équation $1 + L(s) = 0$ s'appelle l'**équation caractéristique** : ses solutions sont les pôles de la boucle fermée.
+## Exemple : la position asservie
+Correcteur $K_p$, moteur $100/(s(s+5))$, retour unitaire :
+= F(s) = \frac{\frac{100K_p}{s(s+5)}}{1+\frac{100K_p}{s(s+5)}} = \frac{100K_p}{s^2+5s+100K_p}
+Le gain statique vaut 1 : la position finale est exacte, sans erreur. La vitesse, elle, gardait une erreur. La différence vient du $1/s$ présent dans le moteur (leçon Précision).
+## Une boucle avec perturbation
+La perturbation $D$ entre au milieu, entre le correcteur $C$ et le système $G$. Comme tout est linéaire, on additionne les effets :
+= Y = \frac{CG}{1+CG}R + \frac{G}{1+CG}D
+Lis ce résultat : un grand $C$ rapproche le premier terme de 1 et écrase le second. **Un gain élevé aide à la fois à suivre la consigne et à rejeter la perturbation.** Dommage qu'il menace la stabilité.
+## Avec Python
+@code 02_fonction_transfert.py
+- `ct.tf([100], [1, 5, 0])` : coefficients du numérateur, puis du dénominateur $s^2+5s+0$.
+- `ct.feedback(Kp * G, 1)` : applique $G/(1+GH)$ avec $H=1$.
+- `ct.damp` et `ct.step_info` donnent les grandeurs de la leçon Ordre 2.
+Installe la bibliothèque avec `pip install control`.
+? Réduis : $G_1 = 2$ en série avec $G_2 = 1/(s+1)$, retour $H = 3$. | $G = 2/(s+1)$, $F = \dfrac{2/(s+1)}{1+6/(s+1)} = \dfrac{2}{s+7}$. Le pôle passe de $-1$ à $-7$ : la boucle a rendu le système sept fois plus rapide.
+? Dans l'exemple de la position, que vaut la réponse finale à un échelon de 90° ? | $F(0) = 1$, donc 90° exactement, si la boucle est stable et sans perturbation.
+@part Analyser | Prévoir la réponse d'un système sans le construire.
+# ordre1 | Ordre 1 | Les systèmes du premier ordre
+lead: Un réservoir, un four, une vitesse de moteur : un seul stockage, une seule constante de temps. C'est le système le plus courant du monde.
+but: Lire K et τ sur une courbe, et prévoir l'effet d'une boucle.
+prep: La leçon Schémas-blocs.
+## Forme et réponse
+= G(s) = \frac{K}{1+\tau s} \qquad y(t) = KU_0\left(1-e^{-t/\tau}\right)
+@sim ordre1
+@table Instant | Part de la valeur finale | Usage
+$\tau$ | 63 % | Mesurer $\tau$ sur une courbe
+$2\tau$ | 86 % |
+$3\tau$ | 95 % | Temps de réponse à 5 %
+$5\tau$ | 99 % | « Régime établi »
+@end
+Autre repère : la tangente à l'origine coupe la valeur finale exactement à $t=\tau$. Sur un essai bruité, le repère des 63 % est plus fiable, car une tangente se trace mal.
+## Identifier un système réel
+- Attends que le système soit au repos.
+- Applique un échelon $U_0$ assez grand pour dominer le bruit, assez petit pour ne pas saturer.
+- Lis la valeur finale $y_\infty$ : $K = y_\infty/U_0$.
+- Lis l'instant où $y = 0{,}63\,y_\infty$ : c'est $\tau$ après le début de l'échelon.
+Si la courbe attend avant de démarrer, il y a un **retard pur** $T$ : $G = \dfrac{Ke^{-Ts}}{1+\tau s}$. Les fours et les réseaux en ont, et c'est l'ennemi de la commande.
+## Ce que fait la boucle
+Avec un correcteur $K_p$ :
+= F(s) = \frac{KK_p}{1+KK_p+\tau s} = \frac{\frac{KK_p}{1+KK_p}}{1+\frac{\tau}{1+KK_p}s}
+La boucle fermée reste d'ordre 1, avec une constante de temps **divisée** par $1+KK_p$. Pour le moteur avec $K_p = 0{,}2$ : $\tau_{bf} = 0{,}2/5 = 0{,}04$ s.
+> **Rien n'est gratuit.** Pour aller cinq fois plus vite, le moteur reçoit au départ $K_p \times 100 = 20$ V. L'alimentation en donne 12. Le calcul linéaire promet 0,04 s, la réalité sera plus lente. Vérifie toujours la commande, pas seulement la sortie.
+? Sous 6 V, un moteur atteint 90 rad/s, et passe 57 rad/s à 0,15 s. Donne $G(s)$. | $K = 90/6 = 15$. Et $57/90 = 63\,\%$, donc $\tau = 0{,}15$ s. $G = 15/(1+0{,}15s)$.
+? Quel $K_p$ pour que ce moteur réponde à 5 % en 0,09 s ? | $\tau_{bf} = 0{,}09/3 = 0{,}03$ s. Il faut $1+15K_p = 0{,}15/0{,}03 = 5$, donc $K_p = 4/15 \approx 0{,}27$.
+# ordre2 | Ordre 2 | Les systèmes du second ordre
+lead: Deux stockages peuvent s'échanger de l'énergie, comme un ressort et une masse. Le système peut alors dépasser sa cible et osciller.
+but: Relier amortissement, pulsation, dépassement et position des pôles.
+prep: La leçon Ordre 1.
+## Deux nombres suffisent
+= G(s) = \frac{K\,\omega_n^2}{s^2+2\xi\omega_n s+\omega_n^2}
+- $\omega_n$, la **pulsation propre** (rad/s), fixe l'échelle de temps : double $\omega_n$, tout va deux fois plus vite, la forme reste la même.
+- $\xi$, l'**amortissement** (sans unité), fixe la forme.
+@table Amortissement | Pôles | Comportement
+$\xi \gt 1$ | Deux réels | Lent, sans dépassement
+$\xi = 1$ | Un réel double | Le plus rapide sans dépassement
+$0 \lt \xi \lt 1$ | Complexes conjugués | Oscille, puis se calme
+$\xi = 0$ | Imaginaires purs | Oscille sans fin
+$\xi \lt 0$ | Partie réelle positive | Explose
+@end
+@sim ordre2
+Fais varier $\xi$ seul : les pôles tournent sur un cercle de rayon $\omega_n$. Fais varier $\omega_n$ seul : ils glissent sur une droite, et le dépassement ne change pas.
+## Les formules à connaître
+Pour $\xi \lt 1$, les pôles sont $-\xi\omega_n \pm j\omega_n\sqrt{1-\xi^2}$.
+= D = e^{-\pi\xi/\sqrt{1-\xi^2}} \qquad t_{pic} = \frac{\pi}{\omega_n\sqrt{1-\xi^2}} \qquad t_{5\%} \approx \frac{3}{\xi\omega_n}
+La dernière formule est une estimation, utile pour $\xi$ inférieur à 0,7. Elle vient de l'enveloppe $e^{-\xi\omega_n t}$, qui vaut 5 % quand $\xi\omega_n t = 3$.
+@table ξ | Dépassement
+0,2 | 53 %
+0,4 | 25 %
+0,5 | 16 %
+0,6 | 9,5 %
+0,7 | 4,6 %
+1 | 0 %
+@end
+> **Pourquoi 0,7 partout ?** Avec $\xi \approx 0{,}7$, le dépassement (4,6 %) reste dans la bande des 5 %. C'est la réponse la plus rapide au sens du temps de réponse à 5 %. Pour un bras de robot qui ne doit rien heurter, on préfère $\xi = 1$.
+## Application : la position du moteur
+On a trouvé $F(s) = \dfrac{100K_p}{s^2+5s+100K_p}$. On identifie terme à terme : $\omega_n = 10\sqrt{K_p}$ et $2\xi\omega_n = 5$, donc $\xi = \dfrac{0{,}25}{\sqrt{K_p}}$.
+@table $K_p$ | $\omega_n$ | ξ | Dépassement | $t_{5\%}$ mesuré
+0,0625 | 2,5 | 1 | 0 % | 1,90 s
+0,25 | 5 | 0,5 | 16,3 % | 1,06 s
+1 | 10 | 0,25 | 44,4 % | 1,08 s
+@end
+Ces valeurs viennent du programme de la leçon précédente. Regarde les deux dernières lignes : multiplier le gain par quatre n'a **pas** rendu le système plus rapide à 5 %. Le produit $\xi\omega_n = 2{,}5$ est resté fixe. Le gain seul ne suffit plus, il faudra agir sur l'amortissement : c'est le rôle de la dérivée.
+? On veut $D \le 5\,\%$ et $t_{5\%} \le 0{,}5$ s. Où placer les pôles ? | $D \le 5\,\%$ demande $\xi \ge 0{,}69$. $t_{5\%} \le 0{,}5$ demande $\xi\omega_n \ge 6$. Avec $\xi = 0{,}7$ : $\omega_n \approx 8{,}6$, pôles $-6 \pm 6{,}1j$.
+? Une courbe dépasse de 25 % et fait son pic à 0,34 s. Trouve $\xi$ et $\omega_n$. | La table donne $\xi = 0{,}4$. Puis $\omega_n = \pi/(0{,}34\sqrt{1-0{,}16}) = 10{,}1$ rad/s.
+# stabilite | Stabilité | Stabilité et critère de Routh
+lead: Avant d'être rapide ou précis, un système doit se calmer. Tout tient dans le signe de la partie réelle des pôles.
+but: Dire si un système est stable, et jusqu'à quel gain.
+prep: Les pôles, leçon Ordre 2.
+## Pourquoi le demi-plan gauche
+Un pôle $p = \sigma + j\omega$ ajoute à la réponse un terme $e^{\sigma t}\cos(\omega t + \varphi)$. Si $\sigma$ est négatif, il s'éteint. Positif, il explose, si petit soit-il au départ. D'où la règle :
+> Un système linéaire est **stable** si et seulement si **tous** ses pôles ont une partie réelle strictement négative.
+Un seul pôle à droite suffit à tout perdre. Les pôles les plus proches de l'axe imaginaire, dits **dominants**, s'éteignent en dernier : ce sont eux qu'on voit.
+## Pourquoi une boucle devient instable
+Prends un système à trois stockages, un bras entraîné par un moteur avec un filtre :
+= G(s) = \frac{K}{s(s+2)(s+5)}
+Chaque stockage retarde le signal. Au-delà d'une certaine fréquence, la correction arrive avec une demi-période de retard : elle pousse au lieu de freiner. Si le gain est encore supérieur à 1 à cette fréquence, chaque tour amplifie l'erreur.
+## Le critère de Routh
+Trouver les racines d'un polynôme de degré 3 ou plus à la main est pénible. Routh dit combien sont à droite, sans les calculer.
+Équation caractéristique : $s(s+2)(s+5) + K = s^3 + 7s^2 + 10s + K = 0$.
+**1. Condition nécessaire** : tous les coefficients présents et de même signe. Donc $K \gt 0$.
+**2. Le tableau.** Les deux premières lignes sont les coefficients, un sur deux. Chaque case suivante est un produit en croix divisé par le pivot.
+@table Ligne | Colonne 1 | Colonne 2
+$s^3$ | $1$ | $10$
+$s^2$ | $7$ | $K$
+$s^1$ | $\dfrac{7\times10 - 1\times K}{7}$ | $0$
+$s^0$ | $K$ |
+@end
+**3. La règle** : le nombre de changements de signe dans la première colonne est le nombre de pôles à droite. Il faut donc $70 - K \gt 0$ et $K \gt 0$ :
+= 0 \lt K \lt 70
+**4. À la limite.** Pour $K = 70$, la ligne $s^1$ s'annule. La ligne du dessus donne l'oscillation : $7s^2 + 70 = 0$, donc $s = \pm j\sqrt{10}$. Le système oscille à 3,16 rad/s, soit une période de 1,99 s. On s'en servira pour régler un PID.
+@code 03_stabilite_marges.py
+Le pôle dominant traverse bien l'axe à $K = 70$, exactement à $3{,}16j$. Les colonnes de marges seront expliquées dans la leçon Marges.
+? $s^3 + 2s^2 + 3s + 10$ est-il stable ? | Colonne 1 : $1$, $2$, $(6-10)/2 = -2$, $10$. Deux changements de signe, donc deux pôles à droite : instable, alors que tous les coefficients sont positifs.
+? $s^2 + 5s + 100K_p$ : pour quels gains la position du moteur est-elle stable ? | Pour tout $K_p \gt 0$. Un modèle d'ordre 2 ne devient jamais instable par le gain. En vrai, l'inductance négligée, le retard du calcul et le capteur ajoutent des ordres, et le moteur finira par osciller. Le modèle a ses limites.
+# precision | Précision | L'erreur statique et la classe
+lead: La position arrivait juste, la vitesse non. Ce n'est pas un hasard : cela se lit dans le nombre d'intégrateurs de la boucle.
+but: Prévoir l'erreur finale sans simuler.
+prep: Le théorème de la valeur finale.
+## Le calcul
+L'écart vaut $E = \dfrac{R}{1+L}$. Sa valeur finale, si la boucle est stable :
+= e_\infty = \lim_{s\to0} \frac{s\,R(s)}{1+L(s)}
+Tout dépend de $L$ quand $s$ tend vers 0, donc du nombre $\alpha$ d'intégrateurs ($1/s$) dans la boucle ouverte. Ce nombre s'appelle la **classe**. On écrit $L \approx K_0/s^\alpha$ près de 0.
+@table Classe | Échelon $1/s$ | Rampe $1/s^2$ | Parabole $1/s^3$
+0 | $\dfrac{1}{1+K_0}$ | ∞ | ∞
+1 | 0 | $\dfrac{1}{K_0}$ | ∞
+2 | 0 | 0 | $\dfrac{1}{K_0}$
+@end
+## Comprendre l'intégrateur
+Un intégrateur garde sa sortie quand son entrée est nulle. Il peut donc maintenir la commande nécessaire **avec un écart nul**. Tant qu'il reste un écart, il accumule et pousse davantage : il ne peut se reposer que lorsque l'erreur a disparu.
+C'est comme remplir un seau : le niveau ne redescend pas quand tu fermes le robinet.
+## Exemples avec le moteur
+- **Vitesse**, $L = 20K_p/(1+0{,}2s)$ : classe 0, $K_0 = 20K_p$. Avec $K_p = 0{,}2$, l'erreur est $1/5 = 20\,\%$. On retrouve les 80 rad/s.
+- **Position**, $L = 100K_p/(s(s+5))$ : classe 1, $K_0 = 20K_p$. Erreur nulle sur un échelon. Mais si la consigne avance à 2 rad/s, le moteur traîne derrière de $2/(20K_p)$ : avec $K_p = 0{,}25$, 0,4 rad.
+## Le piège de la perturbation
+Le moteur en position est de classe 1. Accroche un poids à son axe : une erreur apparaît quand même. L'intégrateur du moteur est placé **après** la perturbation, il ne peut pas la compenser.
+> Pour annuler l'effet d'une perturbation constante, il faut un intégrateur **avant** le point où elle entre, donc dans le correcteur.
+? $L = \dfrac{12}{(s+1)(s+3)}$. Erreur pour un échelon ? | Classe 0, $K_0 = 12/3 = 4$, erreur $1/5 = 20\,\%$.
+? Pourquoi ne pas mettre trois intégrateurs, pour être tranquille ? | Chaque intégrateur retarde la phase de 90°. À trois, la boucle est très difficile à stabiliser. On met le minimum : un seul dans la plupart des cas.
+# bode | Bode | Regarder un système avec des sinus
+lead: Envoie un sinus dans un système linéaire : il en ressort un sinus de même fréquence, plus ou moins grand, et en retard. Mesurer cela à toutes les fréquences, c'est tracer un diagramme de Bode.
+but: Tracer et lire un diagramme de Bode à la main.
+prep: Module et argument d'un nombre complexe.
+## De G(s) à Bode
+On remplace $s$ par $j\omega$. $G(j\omega)$ est un nombre complexe : son **module** est le rapport des amplitudes, son **argument** le décalage.
+Pour le moteur à $\omega = 5$ rad/s : $G = 20/(1+j)$. Module $20/\sqrt2 = 14{,}1$, phase $-45°$. Une tension de 1 V d'amplitude donne une vitesse de 14,1 rad/s d'amplitude, en retard d'un huitième de période.
+## Pourquoi des décibels et des logarithmes
+= G_{dB} = 20\log_{10}|G|
+Parce que le log transforme les produits en sommes : le Bode de blocs en série est la **somme** des Bode. On trace donc chaque morceau, et on additionne.
+@table Gain | Décibels
+×10 | +20 dB
+×2 | +6 dB
+×1 | 0 dB
+×0,707 | −3 dB
+×0,1 | −20 dB
+@end
+## Les briques
+@table Brique | Gain | Phase
+Constante $K$ | $20\log K$, plat | 0°
+Intégrateur $1/s$ | −20 dB par décade, 0 dB à 1 rad/s | −90°
+$1/(1+\tau s)$ | Plat, puis −20 dB par décade après $1/\tau$ | 0° puis −90°, −45° à $1/\tau$
+$1+\tau s$ | Plat, puis +20 dB par décade | 0° puis +90°
+Ordre 2, $\xi \lt 0{,}7$ | Bosse près de $\omega_n$, puis −40 dB par décade | 0° puis −180°
+Retard $e^{-Ts}$ | 0 dB | $-\omega T$, descend sans fin
+@end
+La **bande passante** est la zone de fréquences que le système suit encore. Pour un premier ordre, elle s'arrête à $1/\tau$, où le gain a perdu 3 dB.
+## La résonance
+Un second ordre peu amorti amplifie les fréquences proches de $\omega_n$. Pour $\xi \lt 0{,}707$ :
+= M_r = \frac{1}{2\xi\sqrt{1-\xi^2}}
+Avec $\xi = 0{,}1$, une vibration à la bonne fréquence sort cinq fois plus grande. C'est pourquoi un bras de robot flexible doit éviter certaines vitesses de mouvement.
+## Tracer à la main : méthode
+- Mets chaque facteur sous la forme $1+\tau s$ et note les pulsations de cassure $1/\tau$, dans l'ordre.
+- Pars des basses fréquences : pente 0 sans intégrateur, −20 dB par décade avec un.
+- À chaque cassure, ajoute −20 (pôle) ou +20 (zéro) à la pente.
+- Pour la phase, additionne les arctangentes : elle se calcule mieux qu'elle ne se dessine.
+**Exemple.** $\dfrac{20}{s(s+2)(s+5)} = \dfrac{2}{s(1+0{,}5s)(1+0{,}2s)}$. Pente −20 jusqu'à 2 rad/s, −40 jusqu'à 5, puis −60. La droite de départ vaut $20\log 2 = 6$ dB à 1 rad/s.
+Phase à 3,16 rad/s : $-90 - \arctan(1{,}58) - \arctan(0{,}632) = -90 - 57{,}7 - 32{,}3 = -180°$. Souviens-toi : c'est la pulsation d'oscillation trouvée avec Routh.
+? Un filtre $1/(1+0{,}01s)$ reçoit un bruit à 1000 rad/s. De combien est-il atténué ? | $\omega\tau = 10$ : module $1/\sqrt{101} \approx 0{,}1$, soit −20 dB. Le bruit est divisé par dix.
+? Pourquoi un bruit de mesure à haute fréquence gêne-t-il peu un moteur ? | Le moteur est un filtre passe-bas : son inertie ne suit pas. Mais le correcteur, lui, voit le bruit, et une action dérivée l'amplifie.
+# marges | Marges | Marges de stabilité et Nyquist
+lead: Un système peut être stable et à deux doigts de ne plus l'être. Les marges mesurent cette distance.
+but: Lire les marges de gain et de phase, et les relier au dépassement.
+prep: La leçon Bode.
+## Le point critique
+L'équation caractéristique est $1 + L = 0$, donc $L = -1$ : module 1 (0 dB) et phase −180°. Si, à une fréquence donnée, un signal fait le tour de la boucle et revient identique, il s'entretient tout seul. Le système oscille.
+On mesure la distance à ce point de deux façons, sur le Bode de la **boucle ouverte** :
+- **Marge de phase** : à la pulsation $\omega_c$ où le gain vaut 0 dB, combien de degrés reste-t-il avant −180° ? $M_\varphi = 180° + \arg L(j\omega_c)$.
+- **Marge de gain** : à la pulsation où la phase vaut −180°, de combien peut-on augmenter le gain avant 0 dB ?
+@sim bode
+Pour $K = 20$, tu lis une marge de phase de 35,8° et une marge de gain de 10,9 dB. Contrôle : $10{,}9$ dB, c'est un facteur 3,5, et $20 \times 3{,}5 = 70$, la limite de Routh. Trois méthodes, une seule vérité.
+## Quelles marges viser ?
+@table Marge | Valeur usuelle | Protège contre
+Phase | 45° à 60° | Retards, dynamiques oubliées
+Gain | au moins 6 dB, souvent 10 | Un gain mal connu
+@end
+Pour une boucle proche d'un second ordre, $M_\varphi \approx 100\,\xi$ (en degrés, jusqu'à 60° environ). La position du moteur avec $K_p = 1$ a une marge de 28° et $\xi = 0{,}25$ : on tombe près.
+## La marge de retard
+Un retard $T$ enlève $\omega_c T$ de phase. Le retard maximal supportable est donc
+= T_{max} = \frac{M_\varphi\ (\text{en rad})}{\omega_c}
+Avec $K = 20$ : $0{,}625/1{,}52 = 0{,}41$ s. C'est le nombre à calculer avant de faire passer une boucle par un réseau ou une caméra.
+## Nyquist en une page
+Nyquist trace $L(j\omega)$ directement dans le plan complexe, pour $\omega$ de 0 à l'infini. Le point critique est $-1$.
+> **Critère du revers.** Si la boucle ouverte n'a aucun pôle à partie réelle positive, la boucle fermée est stable quand la courbe, parcourue dans le sens des fréquences croissantes, laisse le point $-1$ **à sa gauche**.
+Le cas général : $Z = P + N$, où $P$ est le nombre de pôles instables de $L$, $N$ le nombre de tours de la courbe complète autour de $-1$ dans le sens horaire, et $Z$ le nombre de pôles instables en boucle fermée. On veut $Z = 0$. C'est indispensable pour un système instable au départ, comme le pendule inversé, où les marges lues sur Bode peuvent tromper.
+? $M_\varphi = 50°$ à $\omega_c = 20$ rad/s. Ton calculateur ajoute 20 ms de retard. Que reste-t-il ? | Perte : $20 \times 0{,}02 = 0{,}4$ rad $= 23°$. Il reste 27° : stable, mais le dépassement sera fort. Il faut ralentir la boucle ou accélérer le calcul.
+? Pourquoi demander à la fois une marge de gain et une marge de phase ? | Elles mesurent la distance au point critique dans deux directions. On peut être loin dans l'une et tout près dans l'autre.
+# lieu | Lieu des racines | Le lieu des racines
+lead: Tourne le bouton du gain et regarde les pôles se déplacer. Leur trajet raconte tout ce que ce bouton peut faire, et ne pourra jamais faire.
+but: Esquisser un lieu et y choisir un gain.
+prep: Pôles et stabilité.
+## Voir les pôles bouger
+Les pôles de la boucle fermée sont les solutions de $1 + K\,\dfrac{N(s)}{D(s)} = 0$, donc de $D(s) + KN(s) = 0$. Pour $K = 0$, ce sont ceux de la boucle ouverte. Quand $K$ grandit, ils voyagent.
+@sim lieu
+## Les règles de tracé
+Pour $\dfrac{K}{s(s+2)(s+5)}$, avec $n = 3$ pôles et $m = 0$ zéro :
+- **Départ et arrivée** : les branches partent des pôles, et vont vers les zéros ou vers l'infini. Ici trois branches vers l'infini.
+- **Axe réel** : un point en fait partie si le nombre de pôles et zéros réels à sa droite est impair. Ici : entre $-2$ et $0$, et à gauche de $-5$.
+- **Asymptotes** : angles $\dfrac{180°(2k+1)}{n-m}$, soit ±60° et 180°. Elles se croisent en $\dfrac{\sum p - \sum z}{n-m} = \dfrac{-7}{3} = -2{,}33$.
+- **Point de séparation** : où $\dfrac{dK}{ds} = 0$. Ici $3s^2+14s+10 = 0$, donc $s = -0{,}88$, atteint pour $K = 4{,}06$.
+- **Traversée de l'axe imaginaire** : donnée par Routh, $K = 70$ à $\pm3{,}16j$.
+## S'en servir
+Une demi-droite issue de l'origine correspond à un amortissement constant : l'angle avec l'axe réel négatif vaut $\arccos\xi$. Là où elle coupe le lieu, tu lis le gain qui donne cet amortissement.
+Ajouter un **zéro** au correcteur attire les branches vers la gauche : c'est l'effet stabilisant de la dérivée. Ajouter un **pôle** les repousse vers la droite : c'est le prix de l'intégrateur.
+? Pour $\dfrac{K}{s(s+5)}$, à quoi ressemble le lieu ? | Les deux pôles partent de $0$ et $-5$, se rejoignent en $-2{,}5$, puis montent et descendent à la verticale. La partie réelle reste $-2{,}5$ : on retrouve que le gain ne rend pas la position plus rapide à 5 %.
+? On ajoute un zéro en $-10$ à ce système. Que gagne-t-on ? | Les branches se courbent vers la gauche et finissent sur l'axe réel. On peut avoir des pôles rapides **et** amortis.

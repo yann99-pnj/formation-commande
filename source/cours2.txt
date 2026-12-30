@@ -1,0 +1,402 @@
+@part Corriger | Choisir et régler le correcteur, dans la vraie vie.
+# pid | PID | Le correcteur PID
+lead: Le présent, le passé, le futur. Le PID regarde l'erreur sous ces trois angles, et cela suffit à la grande majorité des boucles industrielles.
+but: Savoir ce que chaque terme apporte et ce qu'il abîme.
+prep: Précision et Ordre 2.
+## Trois actions
+= u(t) = K_p\,e + K_i\int e\,dt + K_d\frac{de}{dt}
+- **P, le présent.** Réagit à l'erreur actuelle. Rapide, mais a besoin d'une erreur pour agir.
+- **I, le passé.** Additionne les erreurs. Annule l'erreur finale, mais réagit tard et pousse à osciller.
+- **D, le futur.** Regarde où va l'erreur et freine avant d'arriver. Amortit, mais amplifie le bruit.
+Pense à une voiture qui se gare : P appuie selon la distance, D freine parce qu'on arrive vite, I ajoute un filet de gaz si une pente te retient.
+@sim pid
+**Trois essais à faire, dans l'ordre :**
+- $K_i = 0$, $K_d = 0$, monte $K_p$ : plus nerveux, plus d'oscillations. Après la perturbation, la position reste décalée.
+- Ajoute $K_d$ : les oscillations s'éteignent. Le décalage est toujours là.
+- Ajoute $K_i$ : le décalage disparaît. Trop de $K_i$ ramène les oscillations.
+@table Si tu augmentes | Rapidité | Dépassement | Erreur finale | Bruit
+$K_p$ | Mieux | Pire | Mieux | Un peu pire
+$K_i$ | Un peu mieux | Pire | **Annulée** | Sans effet
+$K_d$ | Peu d'effet | Mieux | Sans effet | **Bien pire**
+@end
+## Le voir dans les équations
+Pour la position avec un correcteur PD, l'équation caractéristique devient
+= s^2 + (5 + 100K_d)\,s + 100K_p = 0
+$K_p$ règle $\omega_n$, $K_d$ règle l'amortissement : deux boutons pour deux nombres. Avec $K_p = 2$ et $K_d = 0{,}15$ : $\omega_n = 14{,}1$ et $\xi = 20/28{,}3 = 0{,}71$. Quatre fois plus rapide que $K_p$ seul au même amortissement.
+## Deux écritures
+= C(s) = K_p + \frac{K_i}{s} + K_d s = K_p\left(1 + \frac{1}{T_i s} + T_d s\right)
+avec $K_i = K_p/T_i$ et $K_d = K_pT_d$. Les automates industriels utilisent souvent la seconde forme. **Vérifie toujours laquelle avant de recopier un réglage**, sinon l'intégrale est fausse d'un facteur $K_p$.
+## Lequel choisir ?
+@table Système | Correcteur | Pourquoi
+Vitesse, débit, pression | PI | Un premier ordre s'amortit seul, la dérivée n'apporte que du bruit
+Position avec moteur | PD ou PID | Déjà un intégrateur, il manque l'amortissement
+Température | PI ou PID | Lent, peu de bruit
+Niveau de cuve tampon | P | La précision importe peu
+@end
+? Après réglage, ton robot arrive vite mais s'arrête à 3 mm de la cible. Que faire ? | C'est le frottement sec : près du but, $K_pe$ ne suffit plus à le vaincre. Une petite action intégrale corrige, avec le risque d'une lente oscillation autour de la cible. On accepte alors une zone morte : en dessous de 1 mm, on arrête d'intégrer.
+? Pourquoi dérive-t-on souvent la mesure plutôt que l'erreur ? | Quand la consigne saute, l'erreur saute aussi, et sa dérivée est énorme : la commande donne un coup. La mesure, elle, ne saute jamais. Le comportement en boucle fermée reste aussi amorti.
+# reglage | Réglage | Régler un PID : quatre méthodes
+lead: Tâtonner au hasard avec trois boutons peut durer des heures. Voici quatre chemins, du plus rapide au plus sûr.
+but: Choisir une méthode selon ce que tu sais du système.
+prep: La leçon PID.
+## 1. À la main, sans modèle
+- Mets $K_i$ et $K_d$ à zéro. Monte $K_p$ jusqu'à une réponse vive, avec un léger dépassement.
+- Si ça oscille, ajoute $K_d$ jusqu'à calmer. Stoppe dès que la commande devient bruyante.
+- Ajoute $K_i$ peu à peu, jusqu'à ce que l'erreur finale disparaisse dans un temps acceptable.
+- Teste avec une perturbation, pas seulement avec une consigne.
+## 2. Compensation de pôle, avec un modèle d'ordre 1
+C'est la méthode du projet 1. Un PI s'écrit $K_p\dfrac{1+T_is}{T_is}$. On choisit $T_i = \tau$ : le zéro du correcteur efface le pôle lent du moteur.
+= L(s) = K_p\frac{1+\tau s}{\tau s}\cdot\frac{K}{1+\tau s} = \frac{KK_p}{\tau s} \;\Rightarrow\; F(s) = \frac{1}{1+\tau_{bf}s},\quad \tau_{bf} = \frac{\tau}{KK_p}
+Tu choisis la rapidité, la formule donne le gain :
+= K_p = \frac{\tau}{K\,\tau_{bf}} \qquad K_i = \frac{K_p}{\tau}
+Moteur, $\tau_{bf} = 0{,}05$ s : $K_p = 0{,}2/(20\times0{,}05) = 0{,}2$ et $K_i = 1$. Aucun dépassement, aucune erreur.
+> **Limite.** On ne compense jamais un pôle instable : le moindre écart de modèle laisse un reste qui explose. Et un pôle très lent compensé réapparaît quand une perturbation entre à l'entrée du système.
+## 3. Placement de pôles
+On écrit le polynôme voulu et on identifie. Pour la position avec un PD, on veut $\omega_n = 10$, $\xi = 0{,}8$ : $s^2 + 16s + 100$. En face : $s^2 + (5+100K_d)s + 100K_p$. Donc $K_p = 1$ et $K_d = 0{,}11$.
+## 4. Ziegler et Nichols, sans équation
+**En boucle fermée** : avec P seul, on monte le gain jusqu'à une oscillation entretenue. On note ce gain $K_u$ et la période $T_u$.
+@table Correcteur | $K_p$ | $T_i$ | $T_d$
+P | $0{,}5K_u$ | |
+PI | $0{,}45K_u$ | $T_u/1{,}2$ |
+PID | $0{,}6K_u$ | $T_u/2$ | $T_u/8$
+@end
+Pour $\dfrac{K}{s(s+2)(s+5)}$, Routh a donné $K_u = 70$ et $T_u = 1{,}99$ s. Donc $K_p = 42$, $T_i = 0{,}99$ s, $T_d = 0{,}25$ s.
+**Regarde le résultat avant d'y croire** : simulé, avec une dérivée filtrée, ce réglage dépasse de **62 %**. C'est normal. Ces règles visaient un bon rejet des perturbations, pas une consigne douce. Elles donnent un point de départ. Ici, on baisse $K_p$ à 20 et on retire l'intégrale, car le système a déjà un intégrateur : le dépassement tombe à 13 %.
+**En boucle ouverte** : sur la réponse à un échelon, on mesure le gain $K$, le retard apparent $L$ et la constante $T$. PI : $K_p = 0{,}9\,T/(KL)$, $T_i = 3{,}3L$. PID : $K_p = 1{,}2\,T/(KL)$, $T_i = 2L$, $T_d = 0{,}5L$.
+> **Sécurité.** Chercher l'oscillation limite sur une vraie machine peut la casser ou blesser. Fais-le en simulation, ou à faible énergie avec un arrêt d'urgence à portée de main.
+? Un système $G = 5/(1+2s)$ doit répondre avec $\tau_{bf} = 0{,}5$ s. Calcule le PI. | $K_p = 2/(5\times0{,}5) = 0{,}8$, $K_i = 0{,}8/2 = 0{,}4$. Pour un échelon de 1, la commande démarre à 0,8 et finit à $1/5 = 0{,}2$.
+? Qu'est-ce qui empêche de demander $\tau_{bf} = 1$ ms ? | La commande de départ serait énorme et saturerait. Et des dynamiques négligées, comme la bobine, le retard de calcul ou la flexibilité, se réveilleraient.
+# pidreel | PID réel | Le PID dans la vraie vie
+lead: La formule du PID tient sur une ligne. Un PID qui marche en demande dix de plus : saturation, bruit, sauts de consigne.
+but: Écrire un PID qu'on ose brancher sur une machine.
+prep: PID et Réglage.
+## L'emballement de l'intégrale
+Demande 300 rad/s à notre moteur : il plafonne à 240, sous 12 V. L'erreur reste à 60, et l'intégrale grossit, sans aucun effet puisque la tension est déjà au maximum. Quand tu redemandes 100 rad/s, il faut d'abord **vider** cette réserve inutile. C'est le **windup**.
+@code 04_pid_antiwindup.py
+- `np.clip` : l'alimentation limite la tension.
+- `bloque` : si la sortie est saturée **et** que l'erreur pousse encore du même côté, on n'intègre plus.
+Le retour passe de 1,21 s à 0,51 s. Le prix se lit aussi : la vitesse descend un instant à 80 rad/s, le temps que l'intégrale, restée presque vide, se remplisse. Et ici, l'erreur excessive n'a duré qu'une seconde. Après une minute de saturation, le PI sans protection mettrait bien plus longtemps à revenir.
+## Filtrer la dérivée
+Un bruit de 1 mm à 100 Hz a une dérivée de 0,6 m/s. On ajoute un filtre :
+= D(s) = \frac{K_d\,s}{1+\frac{T_d}{N}s},\qquad N = 5 \text{ à } 20
+La dérivée agit aux fréquences utiles, et cesse d'amplifier au-delà.
+## Adoucir la consigne
+Un échelon demande l'impossible. Une **rampe** ou un profil trapézoïdal de vitesse demande un mouvement que le moteur peut suivre. La boucle sature moins et la mécanique souffre moins.
+## Anticiper
+Quand le modèle est connu, on ajoute directement la commande attendue : $u = r/K + u_{PI}$. Cette **anticipation** (feedforward) fait le gros du travail, et la boucle ne corrige que le reste. Elle ne change pas la stabilité.
+## La liste avant de brancher
+- La commande est limitée dans le programme, à une valeur sûre.
+- L'anti-windup est actif.
+- Si le capteur se tait ou donne une valeur absurde, la commande passe à zéro.
+- Au démarrage et au passage manuel vers automatique, l'intégrale est initialisée pour éviter un saut.
+- Le **signe** du retour est vérifié à faible tension. Un codeur branché à l'envers transforme la correction en emballement.
+- Un arrêt d'urgence coupe la puissance, sans passer par le programme.
+? Ton robot part à fond dès la mise en marche, quelle que soit la consigne. Première hypothèse ? | Le signe du retour est inversé : plus il va vite, plus le programme croit qu'il recule. Échange les deux voies du codeur ou les deux fils du moteur, pas les deux à la fois.
+? Pourquoi l'anti-windup ne concerne-t-il pas un correcteur P ? | Il n'a pas de mémoire. Dès que l'erreur change de signe, la commande change aussi.
+# phase | Avance et retard | Avance et retard de phase
+lead: Le PID se règle dans le temps, les correcteurs à avance et à retard se règlent sur le Bode. Même but : gagner de la marge là où il en manque.
+but: Calculer un correcteur à avance de phase pas à pas.
+prep: Bode et Marges.
+## L'avance de phase
+= C(s) = K_c\frac{1+aTs}{1+Ts},\qquad a \gt 1
+Entre $1/(aT)$ et $1/T$, il ajoute de la phase. Le maximum se trouve au milieu (géométrique) et ne dépend que de $a$ :
+= \omega_m = \frac{1}{T\sqrt a} \qquad \sin\varphi_m = \frac{a-1}{a+1} \;\Leftrightarrow\; a = \frac{1+\sin\varphi_m}{1-\sin\varphi_m}
+C'est une dérivée filtrée : un PD réaliste. À $\omega_m$, il ajoute aussi $10\log a$ décibels, ce qui déplace la coupure. Il faut en tenir compte.
+## La méthode, sur la position du moteur
+**Objectif** : garder $K_p = 1$ pour la précision, passer de 28° à environ 55° de marge.
+- **Fixer le gain** selon la précision : $K_c = 1$.
+- **Mesurer** la marge : 28,0° à 9,4 rad/s.
+- **Décider l'avance** : il manque 27°, on prend 35°. Les 8° en plus compensent le déplacement de la coupure.
+- **Calculer** $a = 3{,}69$.
+- **Placer** $\omega_m$ là où le gain vaut $1/\sqrt a$ : après correction, il y vaudra 1. On trouve 13,4 rad/s.
+- **En déduire** $T = 1/(\omega_m\sqrt a) = 0{,}0388$ s.
+- **Vérifier.** Toujours.
+@code 05_avance_phase.py
+La marge monte à 55,4°, le dépassement passe de 44 % à 14,5 %, et le temps de réponse est divisé par trois. Plus stable **et** plus rapide : c'est la force de l'avance de phase. Le prix : une commande plus nerveuse, et un bruit amplifié jusqu'à $a$ fois.
+## Le retard de phase
+= C(s) = K_c\frac{1+Ts}{1+bTs},\qquad b \gt 1
+Il laisse passer les basses fréquences et atténue les hautes, d'un facteur $b$. On s'en sert pour **augmenter la précision sans toucher à la marge**. On place $1/T$ une décade sous $\omega_c$, pour que sa phase négative ne gêne pas. C'est un PI adouci.
+@table Besoin | Correcteur | Prix
+Plus de marge, plus rapide | Avance | Bruit, commande forte
+Plus de précision | Retard | Une fin de réponse lente
+Les deux | Avance et retard | Deux réglages
+@end
+? Peut-on obtenir 80° avec une seule cellule d'avance ? | En théorie, $a = 131$. Le bruit serait amplifié 131 fois. Au-delà de 60°, on met deux cellules en série ou on change de méthode.
+@part Passer au numérique | Du papier au microcontrôleur, puis aux méthodes modernes.
+# numerique | Échantillonnage | La commande numérique
+lead: Un microcontrôleur ne voit pas une courbe, il voit des photos. Entre deux photos, il est aveugle, et le moteur continue.
+but: Choisir une période d'échantillonnage et écrire un PI récurrent.
+prep: PID réel et Marges.
+## Ce qui change
+Toutes les $T_e$ secondes : lire le capteur, calculer, appliquer, attendre. La commande reste **bloquée** entre deux calculs. En moyenne, elle a donc $T_e/2$ de retard. Et un retard mange de la phase : $\omega_cT_e/2$.
+@sim echant
+Pousse $T_e$ : à $K_p = 0{,}2$, le moteur devient instable juste après 100 ms. Le même gain, le même moteur, seulement moins de photos.
+## Choisir la période
+- **Règle pratique** : au moins 10 mesures pendant le temps de montée en boucle fermée, 20 si tu peux.
+- **Shannon** : il faut plus de deux échantillons par période du signal, sinon une vibration rapide se déguise en mouvement lent (repliement). C'est un minimum pour reconstruire un signal, très insuffisant pour commander.
+- **Pas trop court non plus** : avec un codeur, une période minuscule compte 0 ou 1 impulsion, et la vitesse mesurée devient grossière.
+## La transformée en z
+$z$ joue le rôle de $s$ pour les suites de nombres : multiplier par $z^{-1}$, c'est prendre la valeur **précédente**. Le lien avec le continu : $z = e^{sT_e}$.
+> **Stabilité.** Le demi-plan gauche de $s$ devient l'**intérieur du cercle unité** de $z$. Un système numérique est stable si tous ses pôles vérifient $|z| \lt 1$.
+Pour un premier ordre avec bloqueur, le modèle est exact :
+= \omega_{k+1} = a\,\omega_k + b\,u_k,\qquad a = e^{-T_e/\tau},\quad b = K(1-a)
+@code 06_discretisation.py
+En boucle fermée avec $u = K_p(r-\omega)$, le pôle vaut $a - bK_p$. Il sort du cercle en passant par $-1$, quand $K_p = (1+a)/b$. En continu, ce premier ordre était stable pour **tout** gain. L'échantillonnage a créé une limite.
+## Discrétiser un correcteur
+@table Méthode | On remplace $s$ par | Remarque
+Euler arrière | $\dfrac{1-z^{-1}}{T_e}$ | Simple, toujours stable
+Tustin | $\dfrac{2}{T_e}\cdot\dfrac{1-z^{-1}}{1+z^{-1}}$ | Plus fidèle en fréquence
+@end
+Pour un PI par Euler arrière : $I_k = I_{k-1} + K_iT_e\,e_k$, puis $u_k = K_pe_k + I_k$. Deux lignes de code.
+@snippet Le PI complet, en C
+float pi(float consigne, float mesure) {
+  static float I = 0;
+  float e = consigne - mesure;
+  float candidate = I + KI * e * TE;
+  float demande = KP * e + candidate;
+  float u = constrain(demande, -U_MAX, U_MAX);
+  if (u == demande || e * demande < 0) I = candidate;   // anti-windup
+  return u;
+}
+@end
+> **La période doit être régulière.** `TE` est dans la formule. Si la boucle dure 20 ms puis 35 ms, l'intégrale ment. Utilise un minuteur ou `millis()` avec un rendez-vous fixe, jamais `delay()`.
+? Pour $\tau_{bf} = 0{,}1$ s, quelle période choisir ? | Le temps de montée vaut environ $2{,}2\tau_{bf} = 0{,}22$ s. Avec 10 mesures ou plus : 20 ms ou moins. C'est la valeur du projet 1.
+? $z^2 - 1{,}2z + 0{,}5 = 0$ : stable ? | Racines $0{,}6 \pm 0{,}374j$, module $\sqrt{0{,}5} = 0{,}707 \lt 1$. Stable.
+# etat | Espace d'état | La représentation d'état
+lead: La fonction de transfert voit une entrée et une sortie. L'état voit l'intérieur : tout ce qu'il faut savoir maintenant pour prédire la suite.
+but: Écrire A, B, C pour un système, et vérifier qu'il est pilotable.
+prep: Produit de matrices. La leçon Modéliser.
+## Qu'est-ce qu'un état ?
+Pour prévoir le mouvement d'une balle, sa position ne suffit pas : il faut aussi sa vitesse. L'**état** est la plus petite liste de nombres qui suffit à prédire l'avenir, si l'on connaît les entrées. Il y en a autant que de stockages.
+= \dot x = Ax + Bu \qquad y = Cx
+- $A$ : comment le système évolue tout seul.
+- $B$ : par où la commande agit.
+- $C$ : ce que les capteurs voient.
+## Le moteur en position
+État : $x_1 = \theta$, $x_2 = \omega$. On écrit la dérivée de chacun. $\dot\theta = \omega$, par définition. Et $\dot\omega = (Ku - \omega)/\tau = -5\omega + 100u$.
+= \begin{bmatrix}\dot\theta\\ \dot\omega\end{bmatrix} = \begin{bmatrix}0&1\\0&-5\end{bmatrix}\begin{bmatrix}\theta\\ \omega\end{bmatrix} + \begin{bmatrix}0\\100\end{bmatrix}u, \qquad y = \begin{bmatrix}1&0\end{bmatrix}x
+Les **valeurs propres de $A$ sont les pôles** : ici $0$ et $-5$, comme avant. Le passage entre les deux mondes :
+= G(s) = C(sI-A)^{-1}B
+## Pourquoi changer de langage ?
+- Plusieurs entrées et plusieurs sorties, sans changer de méthode : un drone, un bras.
+- Les conditions de départ sont naturelles.
+- L'ordinateur adore les matrices.
+- C'est la porte du LQR, du filtre de Kalman et de la commande prédictive.
+## Deux questions avant de commencer
+**Commandable ?** Peut-on amener l'état où l'on veut ? Il faut que la matrice $[B\;\;AB\;\;\dots\;\;A^{n-1}B]$ soit de rang $n$. Pour le moteur :
+= \begin{bmatrix}B&AB\end{bmatrix} = \begin{bmatrix}0&100\\100&-500\end{bmatrix},\quad \det = -10^4 \neq 0
+**Observable ?** Peut-on deviner tout l'état depuis les mesures ? Il faut que $\begin{bmatrix}C\\CA\end{bmatrix}$ soit de rang $n$. Ici c'est l'identité, rang 2 : oui.
+> **Le contre-exemple qui parle.** Si on ne mesure que la vitesse, $C = [0\;1]$ : la matrice devient $\begin{bmatrix}0&1\\0&-5\end{bmatrix}$, de rang 1. La position n'est pas observable. C'est vrai pour ton robot : l'odométrie seule ne retrouvera jamais une position de départ inconnue.
+? Écris l'état d'une masse $m$ poussée par une force $F$, sans frottement. | $x = [p, v]$, $\dot p = v$, $\dot v = F/m$. Donc $A = \begin{bmatrix}0&1\\0&0\end{bmatrix}$, $B = \begin{bmatrix}0\\1/m\end{bmatrix}$.
+? Combien d'états pour le pendule inversé sur chariot ? | Quatre : position et vitesse du chariot, angle et vitesse angulaire du pendule.
+# retouretat | Retour d'état | Retour d'état, observateur et LQR
+lead: Si tu connais tout l'état, tu places les pôles où tu veux. Si tu ne le connais pas, tu l'estimes. Et si tu ne sais pas où placer les pôles, tu laisses un critère choisir.
+but: Calculer un gain K, un observateur, et comprendre ce que règle un LQR.
+prep: Espace d'état.
+## Placer les pôles
+On prend $u = -Kx + Nr$. Le système devient $\dot x = (A-BK)x + BNr$ : ses pôles sont les valeurs propres de $A-BK$. Pour le moteur, avec $K = [k_1\;k_2]$ :
+= \det(sI - A + BK) = s^2 + (5+100k_2)s + 100k_1
+On veut $-8 \pm 8j$, c'est-à-dire $s^2+16s+128$. On identifie : $k_1 = 1{,}28$ et $k_2 = 0{,}11$. Tu reconnais un PD : $k_1$ agit sur la position, $k_2$ sur la vitesse. Le retour d'état généralise cette idée à $n$ variables.
+**Et la précision ?** Le facteur $N$ règle le gain statique : ici $N = k_1$. Mais il dépend du modèle. Pour annuler l'erreur malgré une perturbation, on ajoute un état : l'intégrale de l'erreur.
+## Deviner ce qu'on ne mesure pas
+Pas de capteur de vitesse ? On fait tourner une copie du modèle dans le calculateur, et on la recale sans cesse sur la mesure :
+= \dot{\hat x} = A\hat x + Bu + L\,(y - C\hat x)
+Le dernier terme est la surprise : la différence entre ce que je mesure et ce que j'attendais. L'erreur d'estimation évolue avec $A - LC$, dont on choisit les pôles, 3 à 6 fois plus rapides que ceux de la commande. Trop rapides, ils recopient le bruit.
+> **Principe de séparation.** Pour un système linéaire, on peut calculer $K$ et $L$ séparément, puis les assembler : les pôles de l'ensemble sont la réunion des deux groupes.
+Le **filtre de Kalman** est cet observateur, avec un $L$ calculé pour être optimal selon le bruit du modèle et celui des capteurs. C'est lui qui fusionne odométrie et IMU sur un robot mobile.
+## Laisser un critère choisir : le LQR
+Où placer quatre pôles ? Difficile à dire. Le LQR pose la question autrement : combien coûte une erreur, combien coûte un effort ?
+= J = \int_0^\infty \left(x^TQx + u^TRu\right)dt
+$Q$ punit les écarts, $R$ punit la commande. L'algorithme rend le $K$ qui minimise $J$. Seul le **rapport** entre $Q$ et $R$ compte.
+- **Point de départ (Bryson)** : chaque terme diagonal vaut $1/(\text{écart maximal acceptable})^2$.
+- Trop mou ? Augmente $Q$. La commande sature ? Augmente $R$.
+@code 07_espace_etat.py
+- Le placement retrouve nos valeurs à la main : 1,28 et 0,11.
+- Pour l'observateur, on place les pôles de $A^T - C^TL^T$ : c'est le même problème, en transposé.
+- Avec $q$ multiplié par 100, le gain de position passe de 1 à 10 et les pôles s'éloignent : plus rapide, plus gourmand. Les pôles gardent un bon amortissement sans qu'on l'ait demandé.
+? $k_1$ et $k_2$ pour deux pôles en $-10$ ? | $(s+10)^2 = s^2+20s+100$, donc $k_1 = 1$ et $k_2 = 0{,}15$.
+? Pourquoi un LQR parfait en simulation peut-il échouer en vrai ? | Il suppose tout l'état connu, un modèle exact, et aucune saturation. Avec un observateur, ses bonnes marges ne sont plus garanties. On les vérifie.
+@part Projets | Trois systèmes complets, du modèle à l'essai.
+# projet1 | Moteur asservi | Projet 1 : asservir un vrai moteur
+lead: Un moteur à codeur, un pont en H, un Arduino. Tu vas mesurer ton moteur, calculer son correcteur, et le voir tenir sa vitesse quand tu le freines.
+but: Faire tout le chemin : mesure, modèle, calcul, programme, validation.
+prep: Réglage, PID réel, Échantillonnage. La formation Arduino aide pour le câblage.
+## Le matériel
+@table Élément | Détail
+Arduino Uno R3 |
+Moteur CC 12 V avec codeur | Deux voies, A et B
+Pont en H L298N | Perd environ 2 V : le moteur en reçoit moins de 12
+Alimentation 12 V | 2 A ou plus. Jamais le 5 V de l'Arduino pour le moteur
+@end
+@table Broche Uno | Vers
+2 et 3 | Voies A et B du codeur
+7 et 8 | IN1 et IN2 du L298N
+9 (PWM) | ENA du L298N, cavalier retiré
+5V et GND | Alimentation du codeur
+GND | GND du L298N **et** de l'alimentation : masse commune obligatoire
+@end
+> **Sécurité.** Fixe le moteur avant de l'alimenter et éloigne cheveux et manches. Garde un interrupteur sur le 12 V, à portée de main. Débranche avant de toucher au câblage.
+## Étape 1 : mesurer
+Le programme envoie 6 V pendant 1,8 s et écrit la vitesse toutes les 20 ms. Adapte d'abord `IMPULSIONS` (fronts par tour de l'axe mesuré) et `V_MAX` (tension mesurée au multimètre aux bornes du moteur à pleine puissance).
+@code projet1_mesure.ino
+- Les deux voies du codeur sont décalées d'un quart de tour électrique : comparer A et B au moment d'un front donne le **sens**.
+- `noInterrupts()` protège la copie : un `long` tient sur 4 octets, et le codeur pourrait le modifier au milieu de la lecture.
+- `(long)(millis() - suivant) < 0` crée un rendez-vous fixe, sans dérive.
+**Vérifie la finesse de la mesure.** Une impulsion de plus ou de moins change la vitesse de $\dfrac{2\pi}{44\times0{,}02} = 7{,}1$ rad/s. C'est grossier, et c'est pourquoi on filtrera. Un codeur plus fin, ou monté avant le réducteur, améliore tout.
+Copie les lignes du moniteur série dans `mesures.csv`, à partir de `t,u,w`.
+## Étape 2 : identifier et calculer
+@code projet1_identification.py
+Le programme ajuste la courbe $KU_0(1-e^{-t/\tau})$ sur tous les points : le bruit se moyenne, bien mieux qu'en lisant deux valeurs à la règle. Puis il applique la compensation de pôle. L'affichage ci-dessus vient d'un **essai simulé**, avec un moteur connu, pour vérifier que la méthode retrouve bien ses valeurs.
+**Pourquoi $\tau_{bf} = 0{,}1$ s ?** Deux fois plus rapide que le moteur seul, assez lent pour une période de 20 ms, et la tension de départ reste raisonnable : $0{,}1 \times 100 = 10$ V pour 100 rad/s.
+## Étape 3 : fermer la boucle
+@code projet1_asservissement.ino
+Reporte tes `KP` et `KI`. Règle le moniteur série sur « Nouvelle ligne » et 115200 bauds, puis ouvre le Traceur série : consigne, vitesse et tension s'affichent.
+> **Premier démarrage.** Commence avec une petite consigne : 30. Si le moteur s'emballe, coupe : le signe du codeur est inversé. Échange les fils des broches 2 et 3.
+## Étape 4 : valider
+- **Échelon 0 à 100** : pas ou peu de dépassement, régime atteint en 0,3 à 0,5 s.
+- **Perturbation** : freine doucement l'axe avec un chiffon, pas avec les doigts. La vitesse baisse puis revient, la tension monte.
+- **Compare** la courbe réelle à la simulation. Les écarts t'apprennent ce que le modèle ignore : frottement sec, perte du pont, jeu du réducteur.
+Ce programme a été essayé sur un moteur **simulé**, avec le même codeur de 44 fronts : il rejoint 100 rad/s et y reste, à quelques rad/s près à cause du codeur. Ton moteur réel demandera ses propres valeurs.
+@table Symptôme | Cause probable
+Le moteur ne démarre pas à basse vitesse | Frottement sec : ajoute une tension minimale
+La vitesse tremble | Codeur grossier : baisse `ALPHA` ou monte `TE_MS`
+Oscillation lente | `KI` trop fort ou `tau` mal mesuré
+Vitesse finale fausse d'un facteur fixe | `IMPULSIONS` faux
+@end
+## Pour aller plus loin
+- Ajoute l'anticipation `consigne / K` et compare.
+- Passe en position : une boucle de position qui donne sa consigne à cette boucle de vitesse. C'est la **cascade**, la structure de presque tous les robots.
+- Monte deux de ces boucles sur un châssis : c'est la base du projet 3.
+# projet2 | Pendule inversé | Projet 2 : tenir un pendule debout
+lead: Tu l'as vu sur la page d'accueil : une tige en équilibre sur un chariot. Sans commande, elle tombe en moins d'une seconde. C'est le modèle du gyropode, du robot à deux roues et de la fusée au décollage.
+but: Linéariser, calculer un LQR, et chercher les limites du modèle.
+prep: Espace d'état et Retour d'état.
+## 1. Le modèle
+Chariot $M = 0{,}5$ kg, masse $m = 0{,}2$ kg au bout d'une tige légère de $l = 0{,}3$ m. L'angle $\theta$ est compté depuis la verticale haute. Newton donne :
+= (M+m)\ddot x + ml\ddot\theta\cos\theta - ml\dot\theta^2\sin\theta = F
+= l\ddot\theta + \ddot x\cos\theta = g\sin\theta
+La seconde se lit bien : la gravité ($g\sin\theta$) fait tomber, l'accélération du chariot ($\ddot x$) redresse. **On rattrape un pendule en accélérant du côté où il tombe**, comme un balai sur la main.
+## 2. Linéariser
+Près de $\theta = 0$ : $\sin\theta\approx\theta$, $\cos\theta\approx1$, $\dot\theta^2\approx0$. On résout :
+= \ddot x = \frac{F - mg\,\theta}{M} \qquad \ddot\theta = \frac{(M+m)g\,\theta - F}{Ml}
+Sans force, $\ddot\theta = 45{,}8\,\theta$ : un pôle en $+\sqrt{45{,}8} = +6{,}8$. L'écart est multiplié par $e$ toutes les 0,15 s. **C'est ton budget temps** : capteur, calcul et moteur doivent réagir nettement plus vite.
+## 3. Calculer
+On punit surtout la position et l'angle : $Q = \mathrm{diag}(10, 1, 10, 1)$, $R = 0{,}1$.
+@code projet2_pendule.py
+- `ct.lqr` travaille sur le modèle **linéaire**.
+- `derivee` contient les équations **complètes** : on teste la commande sur un modèle plus vrai que celui qui a servi à la calculer. C'est la bonne habitude.
+- La force est limitée à 10 N et le rail à ±0,5 m, comme sur une vraie maquette.
+## 4. Lire les résultats
+Jusqu'à 20°, il se redresse. À 20°, la force sature déjà. À 30°, la tige pourrait être rattrapée, mais le chariot n'a plus de place. **Ce n'est pas la théorie qui limite, ce sont le moteur et la longueur du rail.** Un ingénieur les choisit avec ce calcul, avant d'acheter.
+> **Un détail étonnant.** Si tu demandes au chariot d'aller à droite, il commence par reculer à gauche, pour faire pencher la tige du bon côté. Aucun réglage ne supprime cela : c'est un zéro à partie réelle positive, une propriété du système.
+## 5. Travaux
+- Multiplie $R$ par 100. La force baisse-t-elle ? Quel angle maximal reste possible ?
+- Double le rail et la force : trouve le nouvel angle limite.
+- Ajoute 20 ms de retard entre la mesure et la force, puis 60 ms. Que se passe-t-il ?
+- Mesure seulement $x$ et $\theta$, et reconstruis les vitesses avec un observateur.
+# projet3 | Suivi de ligne | Projet 3 : un robot qui suit une ligne
+lead: Un robot à deux roues avance à 0,3 m/s, à côté de sa ligne. Il doit la rejoindre sans la couper en zigzag. Tu vas assembler trois boucles en cascade.
+but: Concevoir une commande en cascade, et la relier à ROS 2.
+prep: Ordre 2, PID et projet 1.
+## 1. Le modèle
+Deux grandeurs : l'écart latéral $y$ et l'angle $\psi$ avec la ligne. On commande la vitesse de rotation $w$ :
+= \dot y = V\sin\psi \approx V\psi \qquad \dot\psi = w
+Deux intégrateurs en série : avec un simple proportionnel sur $y$, rien n'amortit le mouvement. Le robot dépasse, revient, dépasse : le fameux zigzag. Il faut aussi regarder l'angle.
+## 2. La loi de commande
+= w = -K_1y - K_2\psi \;\Rightarrow\; s^2 + K_2s + VK_1 = 0
+On veut $\omega_n = 2$ rad/s et $\xi = 1$, car un robot ne doit pas couper la ligne. Donc $K_1 = \omega_n^2/V = 13{,}3$ et $K_2 = 2\xi\omega_n = 4$.
+Remarque que $K_1$ dépend de $V$. **Un réglage bon à 0,3 m/s sera trop nerveux à 1 m/s** si on ne le recalcule pas.
+@sim suivi
+Baisse $K_2$ pour voir naître le zigzag.
+## 3. La même chose, en cascade
+On réécrit : $w = K_2(\psi_{ref} - \psi)$ avec $\psi_{ref} = -\dfrac{K_1}{K_2}y$. C'est identique, mais chaque étage a un sens :
+@flow Boucle de ligne::écart y → cap désiré | Boucle de cap::cap → rotation w | Boucle de roues::w → vitesses gauche et droite, le projet 1
+Et on peut **limiter** le cap désiré à 1 rad : même à 2 m de la ligne, le robot ne se met jamais à tourner en rond.
+> **Règle de la cascade.** Chaque boucle interne doit être 3 à 5 fois plus rapide que celle qui la commande. On les règle de l'intérieur vers l'extérieur.
+@code projet3_suivi_ligne.py
+Départ à 50 cm : le robot rejoint la ligne en 3 s sans la dépasser. Avec un capteur bruité de 10 mm, il reste à moins d'un millimètre d'écart type : les deux intégrateurs filtrent le bruit.
+## 4. Vers les roues
+= \omega_d = \frac{V + wL/2}{r} \qquad \omega_g = \frac{V - wL/2}{r}
+Avec $r = 33$ mm et une voie $L = 160$ mm, les deux roues tournent à 9,09 rad/s en ligne droite. Ce sont les consignes de deux boucles de vitesse du projet 1.
+## 5. Vers ROS 2
+Le calcul reste le même, seuls les tuyaux changent :
+@table Dans le calcul | Dans ROS 2
+Mesure $y$, $\psi$ | Sujet `/odom`, ou une caméra
+Loi de commande | Un nœud avec un minuteur à 50 Hz
+$V$ et $w$ | `linear.x` et `angular.z` sur `/cmd_vel`
+Calcul des roues et boucle de vitesse | `diff_drive_controller` et ros2_control
+@end
+Tu sais maintenant ce que fait un contrôleur de navigation quand il publie sur `/cmd_vel`.
+## 6. Travaux
+- Passe $V$ à 1 m/s sans changer $K_1$. Calcule le nouvel amortissement, puis vérifie.
+- Ajoute un biais de 0,1 rad/s sur $w$ (une roue plus usée). Quelle erreur reste-t-il ? Quel terme ajouter ?
+- Remplace la droite par un cercle de rayon 1 m : ajoute l'anticipation $w_0 = V/R$.
+@part Réviser | Pour l'examen et pour plus tard.
+# examen | Examen corrigé | Un sujet d'examen, corrigé
+lead: Deux heures, une calculatrice, une feuille. Cherche vraiment avant d'ouvrir chaque correction.
+but: Enchaîner toutes les méthodes sur un même système.
+prep: Les leçons 3 à 15.
+## Le sujet
+Un four est modélisé par $G(s) = \dfrac{4}{(1+10s)(1+2s)}$, température en °C par volt, temps en minutes. Il est bouclé à retour unitaire avec un correcteur $C(s)$.
+## Partie A : proportionnel
+? A1. Avec $C = K_p$, donne la fonction de transfert en boucle fermée. | $F = \dfrac{4K_p}{20s^2+12s+1+4K_p}$.
+? A2. Exprime $\omega_n$ et $\xi$. | On divise par 20 : $\omega_n = \sqrt{\dfrac{1+4K_p}{20}}$ et $2\xi\omega_n = 0{,}6$, donc $\xi = \dfrac{0{,}3}{\omega_n}$.
+? A3. Quel $K_p$ pour $\xi = 0{,}6$ ? | $\omega_n = 0{,}5$, donc $1+4K_p = 20\times0{,}25 = 5$ et $K_p = 1$.
+? A4. Erreur statique et dépassement ? | Classe 0, $K_0 = 4$ : erreur $1/5 = 20\,\%$. Dépassement 9,5 % de la valeur finale. Pour 100 °C demandés, le pic est à 87,6 °C et la valeur finale à 80 °C.
+? A5. Ce modèle peut-il devenir instable en augmentant $K_p$ ? | Non, tous les coefficients restent positifs à l'ordre 2. Mais l'amortissement tend vers zéro, et le moindre retard réel rendrait le four instable.
+## Partie B : PI
+? B1. On prend $C = K_p\dfrac{1+10s}{10s}$. Pourquoi 10 ? | Le zéro compense le pôle le plus lent. Il reste $L = \dfrac{0{,}4K_p}{s(1+2s)}$, de classe 1 : l'erreur sur un échelon est nulle.
+? B2. Quel $K_p$ pour $\xi = 0{,}7$ ? | $2s^2 + s + 0{,}4K_p = 0$ donne $\omega_n^2 = 0{,}2K_p$ et $2\xi\omega_n = 0{,}5$. Donc $\omega_n = 0{,}357$ et $K_p = 0{,}1276/0{,}2 = 0{,}64$.
+? B3. Calcule la marge de phase. | $L = \dfrac{0{,}255}{s(1+2s)}$. On résout $|L| = 1$ : $\omega\sqrt{1+4\omega^2} = 0{,}255$, donc $\omega_c \approx 0{,}231$ rad/min. $M_\varphi = 180-90-\arctan(0{,}463) = 65°$.
+? B4. Quel retard pur le four supporte-t-il ? | $65° = 1{,}14$ rad, et $1{,}14/0{,}231 \approx 4{,}9$ minutes.
+## Partie C : Routh
+? C1. Avec B1, on ajoute un capteur $\dfrac{1}{1+s}$ dans la boucle. Limite de $K_p$ ? | $s(1+2s)(1+s) + 0{,}4K_p = 2s^3+3s^2+s+0{,}4K_p$. Routh : $3\times1 \gt 2\times0{,}4K_p$, donc $K_p \lt 3{,}75$. Un simple capteur a créé une limite.
+## Partie D : numérique
+? D1. Propose une période d'échantillonnage pour la boucle de B2. | $\omega_c \approx 0{,}23$ rad/min. On accepte 5° de perte, soit 0,087 rad $= \omega_cT_e/2$, donc $T_e \approx 0{,}75$ min. On prend 30 s.
+? D2. Écris l'algorithme. | $K_i = K_p/10 = 0{,}064$ par minute, $T_e = 0{,}5$ min. À chaque pas : $e = r - y$, $I = I + 0{,}032\,e$, $u = 0{,}64\,e + I$, puis saturation et anti-windup.
+# memo | Formulaire | Formulaire et glossaire
+lead: Une page à garder ouverte pendant les exercices.
+but: Retrouver une formule en dix secondes.
+prep: Rien.
+## Formules
+@table Sujet | Formule
+Boucle fermée | $\dfrac{G}{1+GH}$
+Ordre 1 | $\dfrac{K}{1+\tau s}$, 63 % à $\tau$, 95 % à $3\tau$
+Ordre 2 | $\dfrac{K\omega_n^2}{s^2+2\xi\omega_ns+\omega_n^2}$
+Dépassement | $e^{-\pi\xi/\sqrt{1-\xi^2}}$
+Temps de réponse | $3/(\xi\omega_n)$ si $\xi \lt 0{,}7$
+Erreur, classe 0 | $1/(1+K_0)$
+Marge de phase | $180° + \arg L(j\omega_c)$, environ $100\xi$
+Marge de retard | $M_\varphi/\omega_c$
+PI par compensation | $K_p = \tau/(K\tau_{bf})$, $K_i = K_p/\tau$
+Avance de phase | $a = \dfrac{1+\sin\varphi_m}{1-\sin\varphi_m}$, $\omega_m = \dfrac{1}{T\sqrt a}$
+Numérique | $z = e^{sT_e}$, stable si $|z| \lt 1$
+Retour d'état | pôles = valeurs propres de $A - BK$
+@end
+## Quelle méthode quand ?
+@table Situation | Méthode
+Aucun modèle, machine peu risquée | Réglage à la main
+Réponse d'ordre 1 mesurée | PI par compensation
+Exigence en dépassement et temps | Placement de pôles
+Exigence en robustesse ou en retard | Bode et marges
+Plusieurs variables liées | Retour d'état, LQR
+Contraintes fortes à respecter | Commande prédictive (MPC), la suite de ce cours
+@end
+## Glossaire
+@table Mot | Sens | En anglais
+Consigne | Valeur voulue | setpoint, reference
+Écart | Consigne moins mesure | error
+Correcteur | Calcule la commande | controller
+Asservissement | Suivre une consigne qui change | tracking
+Régulation | Tenir une consigne fixe malgré les perturbations | regulation
+Échelon | Saut brusque de l'entrée | step
+Dépassement | Part du pic au-dessus de la valeur finale | overshoot
+Classe | Nombre d'intégrateurs en boucle ouverte | system type
+Marge | Distance à l'instabilité | margin
+Bloqueur | Garde la commande entre deux calculs | zero-order hold
+Observateur | Estime l'état non mesuré | observer
+@end
+## Poursuivre
+- Le module Microcontrôleurs, pour les minuteurs et les interruptions.
+- Le module Logique floue, pour commander sans modèle.
+- Le module Navigation, qui reprend l'observateur sous le nom de filtre de Kalman.
